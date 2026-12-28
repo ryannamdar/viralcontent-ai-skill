@@ -1,0 +1,85 @@
+name: Validate skill
+
+on:
+  push:
+    paths:
+      - "SKILL.md"
+      - "README.md"
+      - ".github/workflows/validate-skill.yml"
+  pull_request:
+    paths:
+      - "SKILL.md"
+      - "README.md"
+      - ".github/workflows/validate-skill.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate skill metadata and documentation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate skill files
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          errors = []
+          skill_path = Path("SKILL.md")
+          readme_path = Path("README.md")
+
+          if not skill_path.is_file():
+              errors.append("SKILL.md is missing.")
+          if not readme_path.is_file():
+              errors.append("README.md is missing.")
+
+          if skill_path.is_file():
+              content = skill_path.read_text(encoding="utf-8")
+              if not content.startswith("---\n"):
+                  errors.append("SKILL.md must start with YAML frontmatter.")
+              else:
+                  parts = content.split("---", 2)
+                  if len(parts) < 3:
+                      errors.append("SKILL.md frontmatter is not closed.")
+                  else:
+                      frontmatter = parts[1]
+                      name_match = re.search(r"^name:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\s*$", frontmatter, re.M)
+                      description_match = re.search(r"^description:\s*(.+)$", frontmatter, re.M)
+                      expected_name = Path.cwd().name
+                      if not name_match:
+                          errors.append("Frontmatter name must be lowercase kebab-case.")
+                      elif name_match.group(1) != expected_name:
+                          errors.append(f"Frontmatter name '{name_match.group(1)}' must match repository name '{expected_name}'.")
+                      if not description_match or not description_match.group(1).strip():
+                          errors.append("Frontmatter must include a non-empty description.")
+                      elif len(description_match.group(1).strip()) > 1024:
+                          errors.append("Frontmatter description must be 1024 characters or fewer.")
+
+          if readme_path.is_file():
+              readme = readme_path.read_text(encoding="utf-8")
+              if not re.search(r"^#\s+.+", readme, re.M):
+                  errors.append("README.md must include a top-level heading.")
+              for target in re.findall(r"\[[^]]+\]\(([^)]+)\)", readme):
+                  target = target.strip()
+                  if not target or target.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  local_target = target.split("#", 1)[0].split("?", 1)[0]
+                  if local_target and not Path(local_target).exists():
+                      errors.append(f"README local link target does not exist: {target}")
+
+          if errors:
+              print("Validation failed:")
+              for error in errors:
+                  print(f"- {error}")
+              sys.exit(1)
+
+          print("Skill metadata and README checks passed.")
+          PY
