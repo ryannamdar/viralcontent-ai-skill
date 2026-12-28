@@ -1,5 +1,5 @@
 ---
-name: ViralContent AI
+name: viralcontent-ai-skill
 description: Develop platform-aware social content strategies, compelling hooks, scripts, captions, and publishing plans grounded in audience value and ethical growth.
 ---
 # ViralContent AI
